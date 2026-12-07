@@ -21,7 +21,7 @@ It is built for the X86 and AArch64 targets only, without zlib, zstd or libxml2:
 
 ## Building
 
-`build.sh <host>` builds an archive in `dist/`. It builds a Linux host with `linux.sh <host>` in its container with docker, a macOS host on that Mac, and a Windows host on Linux. [The workflow](.github/workflows/build.yml) builds all of them, and makes the release of a tag, named `<LLVM version>-<revision>`.
+`build.sh <host>` builds an archive in `dist/`. It builds a Linux host with `linux.sh <host>` in its container with docker, a macOS host on that Mac, and a Windows host on Linux. [build.yml](.github/workflows/build.yml) builds all of them for each push to main, and [release.yml](.github/workflows/release.yml) releases those of a commit when it is tagged `<LLVM version>-<revision>`, within the 90 days that they last.
 
 ## License
 

@@ -1,0 +1,62 @@
+# A release of a tag, `<LLVM version>-<revision>`, of the archives that the run of build.yml for the
+# tag's commit made, so that a release builds nothing. The artifacts last 90 days, so the tag is
+# pushed within that time of its commit. A failed build that is run again needs this run again too.
+name: Release
+
+on:
+  push:
+    tags: ['*']
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    # The run may have only begun, and each of its jobs may take 6 hours.
+    timeout-minutes: 400
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the tag against the version of LLVM
+        run: |
+          version=$(sed -n 's/^LLVM_VERSION=//p' build.sh)
+          case $GITHUB_REF_NAME in
+            "$version"-?*) ;;
+            *) echo "the tag $GITHUB_REF_NAME is not <$version>-<revision>"; exit 1 ;;
+          esac
+
+      # A push to main builds only its last commit, so another commit may have no run.
+      - name: Wait for the build of the commit
+        run: |
+          minutes=0
+          until
+            run=$(gh run list --workflow build.yml --commit "$GITHUB_SHA" \
+              --json databaseId,status,conclusion --jq '.[0] // empty')
+            [ -n "$run" ] && [ "$(echo "$run" | jq -r .status)" = completed ]
+          do
+            if [ -z "$run" ] && [ $((minutes += 1)) -gt 15 ]; then
+              echo "no run of build.yml for $GITHUB_SHA: run it on the commit with workflow_dispatch"
+              exit 1
+            fi
+            sleep 60
+          done
+          echo "$run"
+          conclusion=$(echo "$run" | jq -r .conclusion)
+          [ "$conclusion" = success ] || { echo "the build of $GITHUB_SHA ended: $conclusion"; exit 1; }
+          echo "RUN_ID=$(echo "$run" | jq -r .databaseId)" >> "$GITHUB_ENV"
+
+      - name: Create the release
+        run: |
+          gh run download "$RUN_ID" --dir artifacts
+          mkdir release
+          mv artifacts/*/*.tar.xz release
+          cd release
+          sha256sum *.tar.xz > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" ./* --verify-tag --title "$GITHUB_REF_NAME" --notes ""

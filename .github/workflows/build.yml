@@ -1,9 +1,10 @@
-# The archive of each host, and for a tag, a release of them all with their checksums.
+# The archive of each host, as an artifact of the run, which release.yml publishes for a tag of the
+# commit.
 name: Build
 
 on:
   push:
-    tags: ['*']
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -55,26 +56,4 @@ jobs:
           name: ${{ matrix.host }}
           path: dist/*.tar.xz
           compression-level: 0
-
-  release:
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: build
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          path: artifacts
-      - name: Create the release
-        run: |
-          version=$(ls artifacts/*/*.tar.xz | head -1 | sed 's|.*/llvm-\([^-]*\)-.*|\1|')
-          [ "${GITHUB_REF_NAME%-*}" = "$version" ] || { echo "tag $GITHUB_REF_NAME is not of LLVM $version"; exit 1; }
-          mkdir release
-          mv artifacts/*/*.tar.xz release
-          cd release
-          sha256sum *.tar.xz > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "" ./*
+          retention-days: 90
