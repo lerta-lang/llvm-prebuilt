@@ -13,7 +13,7 @@ An archive holds:
 
 - **Libraries:** the static libraries of LLVM, clang and lld, their headers and `llvm-config`.
 - **Tools:** the `clang` and `lld` of that LLVM.
-- **musl:** for a musl host, in `lib/musl`, what a program links with statically, without PIE: the builtins and crtbegin/crtend of compiler-rt, and musl's `libc.a` and crt files, with musl's license in `COPYRIGHT.musl`.
+- **musl:** for a musl host, in `lib/musl`, what a program is compiled and linked statically with, without PIE: the builtins and crtbegin/crtend of compiler-rt, musl's libraries (`libc.a`, and empty ones for flags such as `-lm`) and crt files, and in `lib/musl/include` the headers of musl and of Linux.
 
 It is built for the X86 and AArch64 targets only, without zlib, zstd or libxml2:
 
@@ -28,4 +28,4 @@ It is built for the X86 and AArch64 targets only, without zlib, zstd or libxml2:
 
 ## License
 
-The scripts are under the MIT or Apache 2.0 license, as Lerta is. LLVM is under the Apache 2.0 license with LLVM exceptions, whose text each archive holds in `LICENSE.TXT`. musl, in the archives of a musl host, is under the MIT license, whose text they hold in `lib/musl/COPYRIGHT.musl`.
+The scripts are under the MIT or Apache 2.0 license, as Lerta is. LLVM is under the Apache 2.0 license with LLVM exceptions, whose text each archive holds in `LICENSE.TXT`. musl, in the archives of a musl host, is under the MIT license, whose text they hold in `lib/musl/COPYRIGHT.musl`. Linux's headers there are each under the license that its SPDX line names, mostly the GPL 2.0 with the Linux syscall note; the archives hold the texts of all those licenses, from [licenses/linux](licenses/linux), in `lib/musl/LICENSES.linux`.

@@ -116,10 +116,13 @@ case $host in
 esac
 
 cmake "${cmake_args[@]}"
+# Afresh, without what an earlier run left.
+rm -rf "$work/$name"
 ninja -C "$work/build-$host" install-distribution
 
-# For a musl host, what a program links with statically, so that it needs nothing installed: the
-# builtins and crtbegin/crtend of compiler-rt, and the libc.a and crt files of Alpine's musl.
+# For a musl host, what a program is compiled and linked statically with, so that it needs nothing
+# installed: the builtins and crtbegin/crtend of compiler-rt, and the headers, libraries and crt
+# files of Alpine's musl, with the headers of Linux.
 if [[ $host == linux-musl-* ]]; then
   musl=$work/$name/lib/musl
   # Built, as LLVM is, with the system's compiler.
@@ -136,12 +139,19 @@ if [[ $host == linux-musl-* ]]; then
   ninja -C "$work/build-$host-compiler-rt" install
   mv "$musl"/lib/linux/* "$musl/"
   rm -r "$musl/lib"
-  # Without their debug information, whose compressed sections this lld, without zlib or zstd,
-  # cannot read.
-  for file in libc.a crt1.o crti.o crtn.o; do
-    strip --strip-debug -o "$musl/$file" "/usr/lib/$file"
+  # The libraries and crt files without their debug information, whose compressed sections this
+  # lld, without zlib or zstd, cannot read; libm.a and the others besides libc.a are empty, for
+  # their -l flags.
+  apk info -qL musl-dev linux-headers | while read -r file; do
+    case $file in
+      usr/include/*)
+        mkdir -p "$musl/include/$(dirname "${file#usr/include/}")"
+        cp "/$file" "$musl/include/${file#usr/include/}" ;;
+      usr/lib/*.a|usr/lib/*.o) strip --strip-debug -o "$musl/${file#usr/lib/}" "/$file" ;;
+    esac
   done
   cp "$work/musl-$MUSL_VERSION/COPYRIGHT" "$musl/COPYRIGHT.musl"
+  cp -R "$root/licenses/linux" "$musl/LICENSES.linux"
 fi
 cp "$source/llvm/LICENSE.TXT" "$work/$name/"
 tar cJf "$root/dist/$name.tar.xz" -C "$work" "$name"
