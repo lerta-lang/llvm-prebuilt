@@ -13,12 +13,12 @@ An archive holds:
 
 - **Libraries:** the static libraries of LLVM, clang and lld, their headers and `llvm-config`.
 - **Tools:** the `clang` and `lld` of that LLVM.
-- **musl:** for a musl host, in `lib/musl`, what a program is compiled and linked statically with, without PIE: the builtins and crtbegin/crtend of compiler-rt, musl's libraries (`libc.a`, and empty ones for flags such as `-lm`) and crt files, and in `lib/musl/include` the headers of musl and of Linux.
+- **musl:** for a musl host, in `lib/musl`, what a program is compiled and linked with, without PIE, statically with `-static`, or else with musl's `libc.so`: the builtins and crtbegin/crtend of compiler-rt, musl's libraries (`libc.a`, `libc.so`, and empty ones for flags such as `-lm`) and crt files, and in `lib/musl/include` the headers of musl and of Linux.
 
 It is built for the X86 and AArch64 targets only, without zlib, zstd or libxml2:
 
 - **Linux:** it needs glibc 2.17, as it is built in a manylinux2014 container.
-- **Linux with musl:** it needs musl 1.2.6 or later, as it is built in an Alpine 3.25 container.
+- **Linux with musl:** it, and a program linked with its `libc.so`, need musl 1.2.6 or later, as it is built in an Alpine 3.25 container.
 - **macOS:** it needs macOS 11.
 - **Windows:** it is built with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw), for its libc++ and UCRT.
 

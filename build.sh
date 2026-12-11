@@ -120,9 +120,9 @@ cmake "${cmake_args[@]}"
 rm -rf "$work/$name"
 ninja -C "$work/build-$host" install-distribution
 
-# For a musl host, what a program is compiled and linked statically with, so that it needs nothing
-# installed: the builtins and crtbegin/crtend of compiler-rt, and the headers, libraries and crt
-# files of Alpine's musl, with the headers of Linux.
+# For a musl host, what a program is compiled and linked with, statically, so that it needs nothing
+# installed, or else with musl's libc.so: the builtins and crtbegin/crtend of compiler-rt, and the
+# headers, libraries and crt files of Alpine's musl, with the headers of Linux.
 if [[ $host == linux-musl-* ]]; then
   musl=$work/$name/lib/musl
   # Built, as LLVM is, with the system's compiler.
@@ -147,7 +147,9 @@ if [[ $host == linux-musl-* ]]; then
       usr/include/*)
         mkdir -p "$musl/include/$(dirname "${file#usr/include/}")"
         cp "/$file" "$musl/include/${file#usr/include/}" ;;
-      usr/lib/*.a|usr/lib/*.o) strip --strip-debug -o "$musl/${file#usr/lib/}" "/$file" ;;
+      # libc.so, on Alpine a link to the dynamic linker, which is musl's libc, copied as a file, for
+      # a program linked with it.
+      usr/lib/*.a|usr/lib/*.o|usr/lib/libc.so) strip --strip-debug -o "$musl/${file#usr/lib/}" "/$file" ;;
     esac
   done
   cp "$work/musl-$MUSL_VERSION/COPYRIGHT" "$musl/COPYRIGHT.musl"
