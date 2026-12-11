@@ -82,8 +82,14 @@ cmake_args=(
 
 case $host in
   linux-musl-*)
-    # The tools, with libgcc too, which a musl system may not have.
-    cmake_args+=(-DLLVM_STATIC_LINK_CXX_STDLIB=ON -DCMAKE_EXE_LINKER_FLAGS=-static-libgcc) ;;
+    # The tools, with libgcc too, which a musl system may not have. LLVM's config.guess gives a
+    # triple of glibc on Alpine: musl's, with no vendor, as for any musl system, makes the tools and
+    # clang's default target musl's.
+    cmake_args+=(
+      -DLLVM_STATIC_LINK_CXX_STDLIB=ON
+      -DCMAKE_EXE_LINKER_FLAGS=-static-libgcc
+      -DLLVM_HOST_TRIPLE="$(uname -m)-unknown-linux-musl"
+    ) ;;
   linux-*)
     # The tools, as the container's libstdc++ is newer than old systems have.
     cmake_args+=(-DLLVM_STATIC_LINK_CXX_STDLIB=ON) ;;

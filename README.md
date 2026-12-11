@@ -18,7 +18,7 @@ An archive holds:
 It is built for the X86 and AArch64 targets only, without zlib, zstd or libxml2:
 
 - **Linux:** it needs glibc 2.17, as it is built in a manylinux2014 container.
-- **Linux with musl:** it, and a program linked with its `libc.so`, need musl 1.2.6 or later, as it is built in an Alpine 3.25 container.
+- **Linux with musl:** it, and a program linked with its `libc.so`, need musl 1.2.6 or later, as it is built in an Alpine 3.25 container; its clang builds for `<arch>-unknown-linux-musl` by default.
 - **macOS:** it needs macOS 11.
 - **Windows:** it is built with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw), for its libc++ and UCRT.
 
