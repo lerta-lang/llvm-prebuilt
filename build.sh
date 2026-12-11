@@ -3,7 +3,7 @@
 # static libraries, headers and llvm-config, for linking a program with them, and the clang and lld
 # that build for that LLVM. Usage: build.sh <host>, where the host is one of HOSTS.
 #
-# A Linux host builds in its manylinux container, a macOS host on its own system, and a Windows
+# A Linux host builds in its container (see linux.sh), a macOS host on its own system, and a Windows
 # host on Linux with llvm-mingw (see .github/workflows/build.yml).
 set -euo pipefail
 
@@ -11,7 +11,10 @@ LLVM_VERSION=23.1.7
 LLVM_SHA256=dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c
 LLVM_MINGW_VERSION=20261117
 LLVM_MINGW_SHA256=e7a15a49a2ea95e9f3d8a9d0cfabe5052a4b10fb4777cc54de5a8c27b64bb701
-HOSTS="linux-amd64 linux-i386 linux-arm64 macos-amd64 macos-arm64 windows-amd64 windows-i386 windows-arm64"
+# The musl of the Alpine image of linux.sh, whose license its package leaves out.
+MUSL_VERSION=1.2.6
+MUSL_SHA256=d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a
+HOSTS="linux-amd64 linux-arm64 linux-musl-amd64 linux-musl-arm64 macos-amd64 macos-arm64 windows-amd64 windows-arm64"
 
 host=${1:?usage: build.sh <host>}
 [[ " $HOSTS " == *" $host "* ]] || { echo "unknown host: $host (one of $HOSTS)" >&2; exit 1; }
@@ -46,6 +49,11 @@ source_dir=llvm-project-$LLVM_VERSION.src
 fetch "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_VERSION/$source_dir.tar.xz" \
   "$source_dir" "$LLVM_SHA256"
 source=$work/$source_dir
+if [[ $host == linux-musl-* ]]; then
+  [[ $(apk list -I musl 2>/dev/null) == musl-$MUSL_VERSION-r* ]] \
+    || { echo "the system's musl is not $MUSL_VERSION" >&2; exit 1; }
+  fetch "https://musl.libc.org/releases/musl-$MUSL_VERSION.tar.gz" "musl-$MUSL_VERSION" "$MUSL_SHA256"
+fi
 
 # What the shim of Lerta links with, and the clang and lld that build its runtime, with no library
 # of the system beyond libc and the C++ library, so that the archive works on any system of its host.
@@ -68,11 +76,14 @@ cmake_args=(
   -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF
   -DLLVM_INCLUDE_DOCS=OFF -DCLANG_INCLUDE_TESTS=OFF -DCLANG_INCLUDE_DOCS=OFF
   -DCLANG_ENABLE_STATIC_ANALYZER=OFF -DCLANG_ENABLE_ARCMT=OFF
-  # Two links at once at most, as each takes gigabytes, and a 32-bit linker has only 4 GB.
+  # Two links at once at most, as each takes gigabytes.
   -DLLVM_PARALLEL_LINK_JOBS=2
 )
 
 case $host in
+  linux-musl-*)
+    # The tools, with libgcc too, which a musl system may not have.
+    cmake_args+=(-DLLVM_STATIC_LINK_CXX_STDLIB=ON -DCMAKE_EXE_LINKER_FLAGS=-static-libgcc) ;;
   linux-*)
     # The tools, as the container's libstdc++ is newer than old systems have.
     cmake_args+=(-DLLVM_STATIC_LINK_CXX_STDLIB=ON) ;;
@@ -82,7 +93,6 @@ case $host in
   windows-*)
     case $host in
       windows-amd64) arch=x86_64 ;;
-      windows-i386) arch=i686 ;;
       windows-arm64) arch=aarch64 ;;
     esac
     mingw_dir=llvm-mingw-$LLVM_MINGW_VERSION-ucrt-ubuntu-22.04-x86_64
@@ -107,6 +117,32 @@ esac
 
 cmake "${cmake_args[@]}"
 ninja -C "$work/build-$host" install-distribution
+
+# For a musl host, what a program links with statically, so that it needs nothing installed: the
+# builtins and crtbegin/crtend of compiler-rt, and the libc.a and crt files of Alpine's musl.
+if [[ $host == linux-musl-* ]]; then
+  musl=$work/$name/lib/musl
+  # Built, as LLVM is, with the system's compiler.
+  cmake -G Ninja -S "$source/compiler-rt" -B "$work/build-$host-compiler-rt" \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX="$musl" \
+    -DLLVM_ENABLE_PER_TARGET_RUNTIME_DIR=OFF \
+    -DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON -DCMAKE_C_COMPILER_TARGET="$(cc -dumpmachine)" \
+    -DCOMPILER_RT_BUILD_BUILTINS=ON -DCOMPILER_RT_BUILD_CRT=ON \
+    -DCOMPILER_RT_BUILD_SANITIZERS=OFF -DCOMPILER_RT_BUILD_XRAY=OFF \
+    -DCOMPILER_RT_BUILD_LIBFUZZER=OFF -DCOMPILER_RT_BUILD_PROFILE=OFF \
+    -DCOMPILER_RT_BUILD_MEMPROF=OFF -DCOMPILER_RT_BUILD_ORC=OFF \
+    -DCOMPILER_RT_BUILD_CTX_PROFILE=OFF
+  ninja -C "$work/build-$host-compiler-rt" install
+  mv "$musl"/lib/linux/* "$musl/"
+  rm -r "$musl/lib"
+  # Without their debug information, whose compressed sections this lld, without zlib or zstd,
+  # cannot read.
+  for file in libc.a crt1.o crti.o crtn.o; do
+    strip --strip-debug -o "$musl/$file" "/usr/lib/$file"
+  done
+  cp "$work/musl-$MUSL_VERSION/COPYRIGHT" "$musl/COPYRIGHT.musl"
+fi
 cp "$source/llvm/LICENSE.TXT" "$work/$name/"
 tar cJf "$root/dist/$name.tar.xz" -C "$work" "$name"
 echo "$root/dist/$name.tar.xz"

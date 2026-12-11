@@ -20,12 +20,12 @@ jobs:
       matrix:
         include:
           - { host: linux-amd64, runner: ubuntu-24.04 }
-          - { host: linux-i386, runner: ubuntu-24.04 }
           - { host: linux-arm64, runner: ubuntu-24.04-arm }
+          - { host: linux-musl-amd64, runner: ubuntu-24.04 }
+          - { host: linux-musl-arm64, runner: ubuntu-24.04-arm }
           - { host: macos-amd64, runner: macos-15-intel }
           - { host: macos-arm64, runner: macos-15 }
           - { host: windows-amd64, runner: ubuntu-24.04 }
-          - { host: windows-i386, runner: ubuntu-24.04 }
           - { host: windows-arm64, runner: ubuntu-24.04 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
